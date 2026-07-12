@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>자이로 드롭</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #0a0a12;
+    font-family: 'Arial', sans-serif;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+  }
+  #ui-overlay {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #score-display {
+    position: fixed;
+    top: env(safe-area-inset-top, 20px);
+    left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 20px 28px 0;
+    z-index: 20;
+  }
+  .score-box {
+    text-align: center;
+  }
+  .score-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: #8888aa;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .score-value {
+    font-size: 36px;
+    font-weight: 800;
+    color: #e8e0ff;
+    line-height: 1;
+    text-shadow: 0 0 20px rgba(180,140,255,0.6);
+  }
+  .score-value.high {
+    color: #ffcc44;
+    text-shadow: 0 0 20px rgba(255,200,60,0.5);
+  }
+
+  /* Start Screen */
+  #start-screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10,10,18,0.97);
+    z-index: 100;
+  }
+  .title-glow {
+    font-size: 52px;
+    font-weight: 900;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, #b47fff, #7faaff, #ff7fc4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-align: center;
+    line-height: 1.1;
+    margin-bottom: 8px;
+  }
+  .title-sub {
+    font-size: 14px;
+    color: #6666aa;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 48px;
+    text-align: center;
+  }
+  .how-to {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 52px;
+    padding: 0 32px;
+    width: 100%;
+    max-width: 320px;
+  }
+  .how-to-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 14px;
+    padding: 14px 18px;
+  }
+  .how-icon {
+    font-size: 24px;
+    width: 36px;
+    text-align: center;
+  }
+  .how-text {
+    font-size: 13px;
+    color: #aaaacc;
+    line-height: 1.5;
+  }
+  .big-btn {
+    width: calc(100% - 64px);
+    max-width: 280px;
+    padding: 20px;
+    border-radius: 18px;
+    border: none;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    cursor: pointer;
+    pointer-events: all;
+    transition: transform 0.1s, opacity 0.1s;
+    background: linear-gradient(135deg, #b47fff, #7f9fff);
+    color: #fff;
+    box-shadow: 0 8px 32px rgba(140,100,255,0.4);
+  }
+  .big-btn:active { transform: scale(0.96); opacity: 0.9; }
+
+  /* Game Over Screen */
+  #gameover-screen {
+    position: fixed;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10,10,18,0.95);
+    z-index: 100;
+  }
+  #gameover-screen.visible { display: flex; }
+  .go-title {
+    font-size: 42px;
+    font-weight: 900;
+    color: #ff6699;
+    text-shadow: 0 0 30px rgba(255,80,120,0.6);
+    margin-bottom: 32px;
+  }
+  .result-card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 20px;
+    padding: 28px 48px;
+    text-align: center;
+    margin-bottom: 40px;
+    min-width: 240px;
+  }
+  .result-label { font-size: 11px; color: #666688; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  .result-val { font-size: 56px; font-weight: 900; color: #e8e0ff; line-height: 1; }
+  .result-best { font-size: 13px; color: #ffcc44; margin-top: 10px; }
+  .new-best-badge {
+    background: linear-gradient(135deg, #ffcc44, #ff9944);
+    color: #000;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    padding: 4px 12px;
+    border-radius: 20px;
+    display: none;
+    margin: 8px auto 0;
+  }
+  #combo-banner {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 50;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+  }
+  #combo-text {
+    font-size: 40px;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 0 30px rgba(180,140,255,0.9);
+    letter-spacing: 2px;
+  }
+  #combo-sub {
+    font-size: 16px;
+    color: #b47fff;
+    letter-spacing: 4px;
+    font-weight: 600;
+  }
+  #gyro-permission {
+    position: fixed;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10,10,18,0.98);
+    z-index: 200;
+    gap: 20px;
+    padding: 32px;
+    text-align: center;
+  }
+  #gyro-permission p {
+    color: #aaaacc;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  #gyro-permission h2 {
+    color: #e8e0ff;
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<!-- Score HUD -->
+<div id="score-display">
+  <div class="score-box">
+    <div class="score-label">SCORE</div>
+    <div class="score-value" id="cur-score">0</div>
+  </div>
+  <div class="score-box">
+    <div class="score-label">BEST</div>
+    <div class="score-value high" id="hi-score">0</div>
+  </div>
+</div>
+
+<!-- Combo Banner -->
+<div id="combo-banner">
+  <div id="combo-text">PERFECT</div>
+  <div id="combo-sub">COMBO x1</div>
+</div>
+
+<!-- Gyro Permission (iOS) -->
+<div id="gyro-permission">
+  <h2>📱 센서 권한 필요</h2>
+  <p>자이로 드롭은 기기 기울기 센서를 사용합니다.<br>아래 버튼을 눌러 권한을 허용해 주세요.</p>
+  <button class="big-btn" id="gyro-grant-btn" style="max-width:260px;">센서 허용하기</button>
+</div>
+
+<!-- Start Screen -->
+<div id="start-screen">
+  <div class="title-glow">자이로<br>드롭</div>
+  <div class="title-sub">Gyro Drop</div>
+  <div class="how-to">
+    <div class="how-to-item">
+      <span class="how-icon">📱</span>
+      <span class="how-text">폰을 좌우로 기울여<br>공의 방향을 조종하세요</span>
+    </div>
+    <div class="how-to-item">
+      <span class="how-icon">🎯</span>
+      <span class="how-text">상자 입구로 정확히 통과시키면<br>점수 +1!</span>
+    </div>
+    <div class="how-to-item">
+      <span class="how-icon">⚡</span>
+      <span class="how-text">벽에 충돌하면 게임 오버<br>콤보로 최고점수 도전!</span>
+    </div>
+  </div>
+  <button class="big-btn" id="start-btn">게임 시작</button>
+</div>
+
+<!-- Game Over Screen -->
+<div id="gameover-screen">
+  <div class="go-title">💥 GAME OVER</div>
+  <div class="result-card">
+    <div class="result-label">SCORE</div>
+    <div class="result-val" id="go-score">0</div>
+    <div class="result-best" id="go-best">최고기록: 0</div>
+    <div class="new-best-badge" id="new-best-badge">🏆 NEW BEST!</div>
+  </div>
+  <button class="big-btn" id="restart-btn">다시 하기</button>
+</div>
+
+<script>
+// ─── Canvas setup ───────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, dpr;
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.scale(dpr, dpr);
+}
+resize();
+window.addEventListener('resize', () => { resize(); });
+
+// ─── LocalStorage ───────────────────────────────────────────────
+let highScore = parseInt(localStorage.getItem('gyro_best') || '0');
+document.getElementById('hi-score').textContent = highScore;
+
+function saveHigh(s) {
+  if (s > highScore) {
+    highScore = s;
+    localStorage.setItem('gyro_best', s);
+    document.getElementById('hi-score').textContent = highScore;
+    return true;
+  }
+  return false;
+}
+
+// ─── Game State ─────────────────────────────────────────────────
+let state = 'start'; // 'start' | 'playing' | 'over'
+let score = 0;
+let combo = 0;
+let gameSpeed = 4;
+let frameCount = 0;
+let shakeTime = 0;
+let shakeAmt = 0;
+let passages = []; // box objects
+let particles = [];
+let speedLines = [];
+let ball = { x: 0, y: 0, r: 16, vx: 0, vy: 0 };
+let gamma = 0; // gyro value
+let lastPassageY = 0;
+let passageSpawnInterval = 220;
+
+// ─── Speed Lines ─────────────────────────────────────────────────
+function initSpeedLines() {
+  speedLines = [];
+  for (let i = 0; i < 28; i++) {
+    speedLines.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      len: 30 + Math.random() * 80,
+      speed: 6 + Math.random() * 10,
+      alpha: 0.04 + Math.random() * 0.12,
+      w: 0.5 + Math.random() * 1.2
+    });
+  }
+}
+
+function updateSpeedLines() {
+  for (let sl of speedLines) {
+    sl.y -= sl.speed * (gameSpeed / 4);
+    if (sl.y + sl.len < 0) {
+      sl.y = H + sl.len;
+      sl.x = Math.random() * W;
+      sl.len = 30 + Math.random() * 80;
+      sl.alpha = 0.04 + Math.random() * 0.12;
+    }
+  }
+}
+
+function drawSpeedLines() {
+  for (let sl of speedLines) {
+    ctx.save();
+    ctx.globalAlpha = sl.alpha;
+    ctx.strokeStyle = '#b47fff';
+    ctx.lineWidth = sl.w;
+    ctx.beginPath();
+    ctx.moveTo(sl.x, sl.y);
+    ctx.lineTo(sl.x, sl.y + sl.len);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ─── Passage (Box) ───────────────────────────────────────────────
+const WALL_T = 14; // wall thickness
+const BOX_H = 52;
+
+function spawnPassage() {
+  const gapW = 68 + Math.random() * 24; // opening width
+  // random tilt -22 to 22 deg
+  const angle = (Math.random() - 0.5) * 44 * (Math.PI / 180);
+  // center X: ensure opening is always on screen
+  const margin = 80;
+  const cx = margin + Math.random() * (W - margin * 2);
+  passages.push({
+    cx, cy: H + BOX_H + 20,
+    gapW, angle,
+    hit: false,
+    passY: H + 10, // y where the center of gap is - used for scoring
+    cleared: false,
+    flashAlpha: 0,
+    perfect: false
+  });
+}
+
+function drawPassage(p) {
+  ctx.save();
+  ctx.translate(p.cx, p.cy);
+  ctx.rotate(p.angle);
+
+  const hw = W * 0.38; // half total box width
+  const gHalf = p.gapW / 2;
+
+  // Glow effect
+  if (p.flashAlpha > 0) {
+    ctx.save();
+    ctx.globalAlpha = p.flashAlpha * 0.5;
+    ctx.shadowColor = p.perfect ? '#ffe066' : '#7faaff';
+    ctx.shadowBlur = 40;
+    ctx.fillStyle = p.perfect ? '#ffe066' : '#7faaff';
+    // left wall
+    ctx.fillRect(-hw - WALL_T, -BOX_H / 2, hw - gHalf + WALL_T, BOX_H);
+    // right wall
+    ctx.fillRect(gHalf, -BOX_H / 2, hw + WALL_T, BOX_H);
+    ctx.restore();
+  }
+
+  // Left wall
+  const lGrad = ctx.createLinearGradient(-hw, 0, -gHalf, 0);
+  lGrad.addColorStop(0, 'rgba(100,80,200,0.15)');
+  lGrad.addColorStop(1, 'rgba(140,100,255,0.85)');
+  ctx.fillStyle = lGrad;
+  ctx.strokeStyle = 'rgba(180,140,255,0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(-hw - WALL_T, -BOX_H / 2, hw - gHalf + WALL_T, BOX_H, [6, 0, 0, 6]);
+  ctx.fill();
+  ctx.stroke();
+
+  // Right wall
+  const rGrad = ctx.createLinearGradient(gHalf, 0, hw, 0);
+  rGrad.addColorStop(0, 'rgba(140,100,255,0.85)');
+  rGrad.addColorStop(1, 'rgba(100,80,200,0.15)');
+  ctx.fillStyle = rGrad;
+  ctx.beginPath();
+  ctx.roundRect(gHalf, -BOX_H / 2, hw + WALL_T, BOX_H, [0, 6, 6, 0]);
+  ctx.fill();
+  ctx.stroke();
+
+  // Gap highlight lines (top & bottom of opening)
+  ctx.strokeStyle = 'rgba(200,170,255,0.5)';
+  ctx.lineWidth = 2;
+  // Top
+  ctx.beginPath(); ctx.moveTo(-gHalf, -BOX_H / 2); ctx.lineTo(gHalf, -BOX_H / 2); ctx.stroke();
+  // Bottom
+  ctx.beginPath(); ctx.moveTo(-gHalf, BOX_H / 2); ctx.lineTo(gHalf, BOX_H / 2); ctx.stroke();
+
+  ctx.restore();
+}
+
+// ─── Ball ────────────────────────────────────────────────────────
+function drawBall() {
+  const x = ball.x, y = ball.y, r = ball.r;
+
+  // Outer glow
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, r * 2.5);
+  grad.addColorStop(0, 'rgba(200,170,255,0.25)');
+  grad.addColorStop(1, 'rgba(180,140,255,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ball body
+  const bGrad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+  bGrad.addColorStop(0, '#e8d8ff');
+  bGrad.addColorStop(0.5, '#b47fff');
+  bGrad.addColorStop(1, '#6644cc');
+  ctx.fillStyle = bGrad;
+  ctx.shadowColor = '#b47fff';
+  ctx.shadowBlur = 20;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.3, y - r * 0.32, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Trail
+  ctx.fillStyle = 'rgba(180,130,255,0.18)';
+  ctx.beginPath();
+  ctx.arc(x, y - r * 1.5, r * 0.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(180,130,255,0.08)';
+  ctx.beginPath();
+  ctx.arc(x, y - r * 2.8, r * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ─── Particles ───────────────────────────────────────────────────
+function spawnParticles(x, y, color, perfect) {
+  const count = perfect ? 22 : 12;
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 / count) * i + Math.random() * 0.5;
+    const speed = 2 + Math.random() * (perfect ? 6 : 4);
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: 2 + Math.random() * (perfect ? 4 : 2.5),
+      life: 1,
+      decay: 0.025 + Math.random() * 0.02,
+      color: perfect
+        ? (Math.random() > 0.5 ? '#ffe066' : '#ffcc44')
+        : (Math.random() > 0.5 ? '#b47fff' : '#7faaff')
+    });
+  }
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.15;
+    p.life -= p.decay;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ─── Combo Banner ────────────────────────────────────────────────
+let comboBannerTimer = 0;
+const comboBanner = document.getElementById('combo-banner');
+const comboText = document.getElementById('combo-text');
+const comboSub = document.getElementById('combo-sub');
+
+function showCombo(isPerfect, comboN) {
+  if (isPerfect) {
+    comboText.textContent = 'PERFECT!';
+    comboText.style.color = '#ffe066';
+    comboText.style.textShadow = '0 0 30px rgba(255,200,60,0.9)';
+  } else {
+    comboText.textContent = 'NICE!';
+    comboText.style.color = '#b4e0ff';
+    comboText.style.textShadow = '0 0 30px rgba(130,200,255,0.9)';
+  }
+  comboSub.textContent = comboN >= 2 ? `COMBO ×${comboN}` : '';
+  comboBanner.style.opacity = '1';
+  comboBanner.style.transform = 'translate(-50%, -50%) scale(1.1)';
+  comboBanner.style.transition = 'opacity 0.1s, transform 0.1s';
+  comboBannerTimer = 55;
+}
+
+function updateComboBanner() {
+  if (comboBannerTimer > 0) {
+    comboBannerTimer--;
+    if (comboBannerTimer < 15) {
+      comboBanner.style.opacity = (comboBannerTimer / 15).toString();
+      comboBanner.style.transform = 'translate(-50%, -50%) scale(1)';
+    }
+    if (comboBannerTimer === 0) {
+      comboBanner.style.opacity = '0';
+    }
+  }
+}
+
+// ─── Collision Detection ─────────────────────────────────────────
+function checkCollision(p) {
+  // Transform ball position into passage's local space
+  const dx = ball.x - p.cx;
+  const dy = ball.y - p.cy;
+  const cos = Math.cos(-p.angle);
+  const sin = Math.sin(-p.angle);
+  const lx = dx * cos - dy * sin;
+  const ly = dx * sin + dy * cos;
+  const r = ball.r;
+  const gHalf = p.gapW / 2;
+  const hw = W * 0.38;
+
+  // Is ball within the Y range of the passage?
+  if (Math.abs(ly) > BOX_H / 2 + r) return null;
+
+  // Is ball within horizontal extent of passage?
+  if (Math.abs(lx) > hw + WALL_T + r) return null;
+
+  // Is ball in the gap?
+  if (lx >= -gHalf + r && lx <= gHalf - r) {
+    // Check if center crossed
+    if (!p.cleared && ly > 0) {
+      const centerDist = Math.abs(lx);
+      const isPerfect = centerDist < gHalf * 0.25;
+      return { type: 'clear', perfect: isPerfect };
+    }
+    return null;
+  }
+
+  // Ball is in wall zone
+  if (Math.abs(ly) <= BOX_H / 2 + r) {
+    if (lx < -gHalf - r || lx > gHalf + r) {
+      return { type: 'hit' };
+    }
+    // Edge case: ball touching wall edge
+    if ((lx < -gHalf + r && lx > -gHalf - r) || (lx > gHalf - r && lx < gHalf + r)) {
+      return { type: 'hit' };
+    }
+  }
+  return null;
+}
+
+// ─── Screen Shake ────────────────────────────────────────────────
+function triggerShake() {
+  shakeTime = 35;
+  shakeAmt = 18;
+}
+
+// ─── Game init ───────────────────────────────────────────────────
+function initGame() {
+  score = 0;
+  combo = 0;
+  gameSpeed = 4;
+  frameCount = 0;
+  passages = [];
+  particles = [];
+  ball.x = W / 2;
+  ball.y = H * 0.28;
+  ball.vx = 0;
+  ball.vy = 0;
+  gamma = 0;
+  shakeTime = 0;
+  comboBannerTimer = 0;
+  comboBanner.style.opacity = '0';
+  lastPassageY = H * 0.7;
+  document.getElementById('cur-score').textContent = '0';
+  initSpeedLines();
+  // Spawn first passage right away lower on screen
+  spawnPassage();
+  passages[0].cy = H * 0.68;
+}
+
+// ─── Game Loop ───────────────────────────────────────────────────
+let raf;
+function loop() {
+  raf = requestAnimationFrame(loop);
+  if (state !== 'playing') return;
+  update();
+  render();
+}
+
+function update() {
+  frameCount++;
+
+  // Speed ramp
+  if (frameCount % 300 === 0) gameSpeed = Math.min(10, gameSpeed + 0.4);
+
+  // Ball movement
+  const tiltFactor = 0.045;
+  ball.vx += gamma * tiltFactor;
+  ball.vx *= 0.86; // friction
+  ball.x += ball.vx;
+
+  // Keep ball on screen horizontally
+  if (ball.x < ball.r) { ball.x = ball.r; ball.vx *= -0.3; }
+  if (ball.x > W - ball.r) { ball.x = W - ball.r; ball.vx *= -0.3; }
+
+  // Spawn passages
+  passageSpawnInterval = Math.max(160, 240 - score * 3);
+  if (frameCount % passageSpawnInterval === 0) {
+    spawnPassage();
+  }
+
+  // Update speed lines
+  updateSpeedLines();
+
+  // Update passages
+  for (let i = passages.length - 1; i >= 0; i--) {
+    const p = passages[i];
+    p.cy -= gameSpeed;
+    if (p.flashAlpha > 0) p.flashAlpha -= 0.04;
+
+    if (!p.cleared && !p.hit) {
+      const res = checkCollision(p);
+      if (res) {
+        if (res.type === 'clear') {
+          p.cleared = true;
+          p.flashAlpha = 1;
+          p.perfect = res.perfect;
+          score++;
+          combo++;
+          document.getElementById('cur-score').textContent = score;
+          spawnParticles(ball.x, ball.y, res.perfect ? '#ffe066' : '#b47fff', res.perfect);
+          showCombo(res.perfect, combo);
+          if (navigator.vibrate) navigator.vibrate(res.perfect ? [30, 10, 30] : [20]);
+        } else if (res.type === 'hit') {
+          p.hit = true;
+          triggerShake();
+          gameOver();
+          return;
+        }
+      }
+    }
+
+    if (p.cy < -BOX_H - 60) passages.splice(i, 1);
+  }
+
+  updateParticles();
+  updateComboBanner();
+
+  // Screen shake
+  if (shakeTime > 0) shakeTime--;
+}
+
+function render() {
+  ctx.save();
+
+  // Screen shake
+  let sx = 0, sy = 0;
+  if (shakeTime > 0) {
+    const intensity = shakeAmt * (shakeTime / 35);
+    sx = (Math.random() - 0.5) * intensity;
+    sy = (Math.random() - 0.5) * intensity;
+    ctx.translate(sx, sy);
+  }
+
+  // Background
+  ctx.fillStyle = '#0a0a12';
+  ctx.fillRect(-10, -10, W + 20, H + 20);
+
+  // Subtle radial bg
+  const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H));
+  bgGrad.addColorStop(0, 'rgba(30,15,60,0.5)');
+  bgGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(-10, -10, W + 20, H + 20);
+
+  drawSpeedLines();
+
+  // Draw passages
+  for (const p of passages) drawPassage(p);
+
+  // Draw ball
+  drawBall();
+
+  drawParticles();
+
+  ctx.restore();
+}
+
+// ─── Game Over ───────────────────────────────────────────────────
+function gameOver() {
+  state = 'over';
+  if (navigator.vibrate) navigator.vibrate([80, 30, 80]);
+
+  setTimeout(() => {
+    const isNew = saveHigh(score);
+    document.getElementById('go-score').textContent = score;
+    document.getElementById('go-best').textContent = `최고기록: ${highScore}`;
+    document.getElementById('new-best-badge').style.display = isNew ? 'block' : 'none';
+    document.getElementById('gameover-screen').classList.add('visible');
+  }, 400);
+}
+
+// ─── Gyroscope ───────────────────────────────────────────────────
+let gyroEnabled = false;
+
+function onDeviceOrientation(e) {
+  if (e.gamma !== null && e.gamma !== undefined) {
+    gyroEnabled = true;
+    gamma = Math.max(-45, Math.min(45, e.gamma));
+  }
+}
+
+function enableGyro() {
+  if (typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function') {
+    // iOS 13+
+    DeviceOrientationEvent.requestPermission()
+      .then(response => {
+        if (response === 'granted') {
+          window.addEventListener('deviceorientation', onDeviceOrientation);
+        }
+        document.getElementById('gyro-permission').style.display = 'none';
+        showStart();
+      })
+      .catch(() => {
+        document.getElementById('gyro-permission').style.display = 'none';
+        showStart();
+      });
+  } else {
+    window.addEventListener('deviceorientation', onDeviceOrientation);
+    document.getElementById('gyro-permission').style.display = 'none';
+    showStart();
+  }
+}
+
+function showStart() {
+  document.getElementById('start-screen').style.display = 'flex';
+}
+
+// ─── UI wiring ───────────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('touchend', e => {
+  e.preventDefault();
+  document.getElementById('start-screen').style.display = 'none';
+  initGame();
+  state = 'playing';
+  if (!raf) loop();
+});
+
+document.getElementById('restart-btn').addEventListener('touchend', e => {
+  e.preventDefault();
+  if (navigator.vibrate) navigator.vibrate(30);
+  document.getElementById('gameover-screen').classList.remove('visible');
+  setTimeout(() => {
+    initGame();
+    state = 'playing';
+  }, 100);
+});
+
+document.getElementById('gyro-grant-btn').addEventListener('touchend', e => {
+  e.preventDefault();
+  enableGyro();
+});
+
+// ─── Boot ────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  initSpeedLines();
+
+  // Draw idle background
+  function idleDraw() {
+    if (state !== 'start') return;
+    ctx.fillStyle = '#0a0a12';
+    ctx.fillRect(0, 0, W, H);
+    updateSpeedLines();
+    drawSpeedLines();
+    requestAnimationFrame(idleDraw);
+  }
+  idleDraw();
+
+  // Check if iOS needing permission
+  if (typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function') {
+    document.getElementById('start-screen').style.display = 'none';
+    document.getElementById('gyro-permission').style.display = 'flex';
+  } else {
+    window.addEventListener('deviceorientation', onDeviceOrientation);
+  }
+});
+
+// Prevent default touch behavior
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>
